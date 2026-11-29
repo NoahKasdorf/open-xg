@@ -1,32 +1,39 @@
-
-from pathlib import Path
-
 import joblib
 import numpy as np
-from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import StandardScaler
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
-from src.dataset import load_dataset, save_predictions
+from src.dataset import ROOT, load_dataset, save_predictions
 
-Path("models").mkdir(exist_ok=True)
+MODELS = ROOT / "models"
+MODELS.mkdir(exist_ok=True)
 
-for feature_set in ["geometry", "base", "base_ff"]:
+feature_sets = [
+    "geometry", "base", "base_ff",
+    "geometry_360", "base_360", "base_ff_360",
+]
+
+
+def logit(p):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p))
+
+
+for feature_set in feature_sets:
     print(f"\nRunning Logistic Regression: {feature_set}")
 
-    X_train, y_train, _ = load_dataset(
-        "train", feature_set=feature_set
-    )
-    X_valid, y_valid, meta_valid = load_dataset(
-        "valid", feature_set=feature_set
-    )
-    X_test, _, meta_test = load_dataset(
-        "test", feature_set=feature_set
-    )
+    X_train, y_train, _ = load_dataset("train", feature_set=feature_set)
+    X_valid, y_valid, meta_valid = load_dataset("valid", feature_set=feature_set)
+    X_test, _, meta_test = load_dataset("test", feature_set=feature_set)
 
     model = Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
+        # add_indicator adds a column saying which values were filled in
+        # (the 360 columns are blank for 95% of shots)
+        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
         ("scaler", StandardScaler()),
         ("classifier", LogisticRegression(
             penalty="l2",
@@ -39,46 +46,36 @@ for feature_set in ["geometry", "base", "base_ff"]:
     # Train the model on train only
     model.fit(X_train, y_train)
 
-    # Fit Platt calibration on valid only
     valid_raw = model.predict_proba(X_valid)[:, 1]
-
-    calibrator = LogisticRegression(max_iter=1000)
-    calibrator.fit(valid_raw.reshape(-1, 1), y_valid)
-
-    # Calibrated predictions for valid and test
-    valid_calibrated = calibrator.predict_proba(
-        valid_raw.reshape(-1, 1)
-    )[:, 1]
-
     test_raw = model.predict_proba(X_test)[:, 1]
-    test_calibrated = calibrator.predict_proba(
-        test_raw.reshape(-1, 1)
-    )[:, 1]
+    print(f"Valid log-loss (uncalibrated): {log_loss(y_valid, valid_raw):.4f}")
 
-    valid_calibrated = np.clip(
-        valid_calibrated, 1e-6, 1 - 1e-6
-    )
-    test_calibrated = np.clip(
-        test_calibrated, 1e-6, 1 - 1e-6
-    )
+    # Fit the calibrators on valid only. Platt works on the log-odds, not on p
+    platt = LogisticRegression(penalty=None, max_iter=1000)
+    platt.fit(logit(valid_raw).reshape(-1, 1), y_valid)
 
-    # Save predictions separately for evaluation
-    save_predictions(
-        meta_valid["shot_id"],
-        valid_calibrated,
-        f"lr_{feature_set}_platt_valid"
-    )
-    save_predictions(
-        meta_test["shot_id"],
-        test_calibrated,
-        f"lr_{feature_set}_platt_test"
-    )
+    isotonic = IsotonicRegression(out_of_bounds="clip")
+    isotonic.fit(valid_raw, y_valid)
 
-    # Save trained model and calibrator
-    joblib.dump(model, f"models/lr_{feature_set}.joblib")
+    # Save valid and test predictions. The calibrators were fit on valid, so only
+    # the raw valid predictions are a fair score there
+    for split, raw, meta in [("valid", valid_raw, meta_valid), ("test", test_raw, meta_test)]:
+        predictions = {
+            "raw": raw,
+            "platt": platt.predict_proba(logit(raw).reshape(-1, 1))[:, 1],
+            "isotonic": isotonic.predict(raw),
+        }
+        for method, p in predictions.items():
+            save_predictions(
+                meta["shot_id"],
+                np.clip(p, 1e-6, 1 - 1e-6),
+                f"lr_{feature_set}_{method}_{split}"
+            )
+
+    # Save the model together with its calibrators
     joblib.dump(
-        calibrator,
-        f"models/lr_{feature_set}_platt.joblib"
+        {"model": model, "platt": platt, "isotonic": isotonic},
+        MODELS / f"lr_{feature_set}.joblib"
     )
 
     print(f"Completed: {feature_set}")
