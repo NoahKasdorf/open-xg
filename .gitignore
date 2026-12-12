@@ -2,6 +2,7 @@
 /data/
 /predictions/
 /models/
+/dist/
 
 # Python
 .venv/
