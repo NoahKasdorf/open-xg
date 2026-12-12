@@ -10,11 +10,13 @@ import pandas as pd
 
 from src.data.features import FEATURE_SETS, FREEZE_FRAME, GOAL_X, frame_features
 
-# the freeze-frame features from the 360 shot frame, for the 360 study. Fit on train and
-# scored on the valid shots that have a 360 frame, adding them to base (base_360) lowers
-# log-loss by about 0.0036 (LightGBM and logistic) and moves LightGBM's calibration
-# slope from 1.11 to 1.00. On top of base_ff, which already has the event's freeze
-# frame, they don't help (LightGBM 0.2675 -> 0.2690).
+# the freeze-frame features from the 360 shot frame, for the 360 study. On the 4,036 test
+# shots with a 360 frame (python -m src.evaluate --test), gradient boosting:
+# - geometry -> geometry_360: log-loss -0.0086, so they help a model with nothing else
+# - base -> base_360: +0.0027 (interval includes 0), no help
+# - base_ff -> base_ff_360: +0.0026, slightly worse; base_ff already has the event's freeze
+#   frame, which is the same moment measured better
+# They don't improve calibration either: calibrated, the slope goes from 0.99 to 0.94.
 S360_FF = [f"s360ff_{c}" for c in FREEZE_FRAME]
 
 # each of FEATURE_SETS with the 360 columns added, never the 360 columns on their own:
