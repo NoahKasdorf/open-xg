@@ -1,5 +1,7 @@
 """Turn one match's StatsBomb events into shot rows, freeze-frame rows and 360 rows"""
 
+import math
+
 REBOUND_WINDOW_S = 3  # a shot within 5 s of the same team's previous shot is a rebound
 N_PREV_360 = 5  # 360 frames kept per shot: the shot's own plus up to 5 earlier events
 
@@ -94,13 +96,31 @@ def extract_shots(events):
     return shots, freeze_frames
 
 
+def frame_mirrored(event, frame):
+    """Is this 360 frame drawn the other way round from its event's location?
+
+    Event locations are in the orientation of the event's team, and so is a 360 frame as a
+    rule. Frames of contested pairs (Duel, Dribbled Past, Dispossessed, 50/50) are the
+    exception: they often come in the opponent's orientation. The actor stands where the event
+    happened, so the frame is mirrored if the actor is nearer the mirror image of the event's
+    location than the location itself.
+    """
+    loc = event.get("location")
+    actor = next((p["location"] for p in frame["freeze_frame"] if p.get("actor")), None)
+    if not loc or not actor:
+        return False
+    return math.dist(actor, (120 - loc[0], 80 - loc[1])) < math.dist(actor, loc[:2])
+
+
 def extract_360(events, frames):
     """Return (frames, players) for every shot: the 360 frame of the shot (rel = 0) and of
         up to N_PREV_360 earlier events in the same possession (rel = -1, -2, ...)
-    
-    A 360 frame is oriented for the team of ITS event, and `teammate` is relative to that
-    event's actor. Frames of events by the defending team (a pressure, a duel) are therefore
-    mirrored here so every row is from the shooting team's view, attacking x = 120
+
+    Every row is turned to the shooting team's view, attacking x = 120. `teammate` is relative
+    to the frame's actor, so it is inverted for events by the defending team (a pressure, a
+    duel). The coordinates are mirrored when the frame is in the defending team's orientation:
+    usually for that team's events, but frame_mirrored catches frames that come the other way
+    round (`flipped` says whether the coordinates were mirrored)
     """
         
     by_id = {f["event_uuid"]: f for f in frames}
@@ -123,7 +143,8 @@ def extract_360(events, frames):
             if frame is None:  # only the shot itself can be missing a frame
                 rel -= 1
                 continue
-            flip = name(e, "team") != name(shot, "team")
+            other_team = name(e, "team") != name(shot, "team")
+            flip = other_team != frame_mirrored(e, frame)
             area = frame.get("visible_area") or []
             if flip:
                 area = [120 - v if k % 2 == 0 else 80 - v for k, v in enumerate(area)]
@@ -142,7 +163,7 @@ def extract_360(events, frames):
                     "rel": rel,
                     "x": 120 - x if flip else x,
                     "y": 80 - y if flip else y,
-                    "shooting_team": player["teammate"] != flip,
+                    "shooting_team": player["teammate"] != other_team,
                     "actor": player["actor"],
                     "keeper": player["keeper"],
                 })
