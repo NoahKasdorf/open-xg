@@ -1,5 +1,7 @@
 numpy
 pandas
 pyarrow
-scikit-learn>=1.2
+# 1.10 removes LogisticRegression's `penalty` argument, which the models use
+scikit-learn>=1.2,<1.10
 joblib
+matplotlib
