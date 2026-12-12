@@ -12,7 +12,7 @@ MODELS = ROOT / "models"
 MODELS.mkdir(exist_ok=True)
 
 feature_sets = [
-    "geometry", "base", "base_ff",
+    "geometry", "base", "base_ff", "base_ff_no_tags",
     "geometry_360", "base_360", "base_ff_360",
 ]
 

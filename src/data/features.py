@@ -270,7 +270,15 @@ FREEZE_FRAME = [
     "goal_visible_frac",
     "goal_visible_frac_no_gk",
 ]
-FEATURE_SETS = {"geometry": GEOMETRY, "base": BASE, "base_ff": BASE + FREEZE_FRAME}
+# tagged by hand from video by someone who can see how the shot ended, so they may carry
+# part of the outcome; base_ff_no_tags is the same model without them (the ablation)
+HAND_TAGGED = ["one_on_one", "open_goal"]
+FEATURE_SETS = {
+    "geometry": GEOMETRY,
+    "base": BASE,
+    "base_ff": BASE + FREEZE_FRAME,
+    "base_ff_no_tags": [c for c in BASE + FREEZE_FRAME if c not in HAND_TAGGED],
+}
 
 # never model inputs: the label and the provider's prediction
 NOT_FEATURES = ["is_goal", "outcome", "statsbomb_xg"]
