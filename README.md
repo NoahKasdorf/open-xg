@@ -9,6 +9,8 @@ An open, calibrated expected goals (xG) model built on StatsBomb's open data. On
 
 An xG model gives every shot a probability of being a goal, based on things like where it was taken from, how, and where the keeper and defenders were. Everything here is open: the code, the trained models, and the full evaluation. You build the data yourself from StatsBomb's public files.
 
+**[Download the trained models](https://github.com/NoahKasdorf/open-xg/releases/latest)** · [Full results](results/test_report.md) · [The data in detail](docs/Data.md)
+
 ## Results
 
 We held out four whole competitions as the test set: Serie A, the men's Euros, the Women's World Cup and the NWSL. Nothing from them was used for training, tuning or calibration, and the test set was scored once, at the end.
@@ -57,25 +59,29 @@ The data is split by whole competitions rather than at random, so the test score
 
 ## Running it
 
-You need Python 3.10 or newer (we used 3.12) and about 15 GB of disk space for StatsBomb's raw files. Run everything from the repo root:
+You need Python 3.10 or newer (we used 3.12) and about 15 GB of disk space for StatsBomb's raw files. To reproduce everything, from downloading the data to the results in this README:
 
 ```
 pip install -r requirements.txt
-
-./run.sh all                      # download StatsBomb's data and build the shot table
-python -m src.model               # logistic regression, every feature set
-python -m src.gradient_boosting   # gradient boosting, tuned by cross-validation (a few minutes)
-python -m src.study360.temporal   # optional: the 360 study, after gradient boosting
-python -m src.evaluate --test     # writes results/
+./run.sh all
 ```
 
-On Windows, run `run.sh` in Git Bash, or run its two steps directly: `python -m src.data.download`, then `python -m src.data.build`. The download skips files it already has, so it can be restarted if it stops.
+Or one step at a time:
+
+```
+./run.sh download    # StatsBomb's files into data/raw/ (about 15 GB)
+./run.sh data        # build the shot table, data/shots.parquet (a few minutes)
+./run.sh models      # train and calibrate every model (a few minutes)
+./run.sh evaluate    # score every model on test and write results/
+```
+
+On Windows, run `run.sh` in Git Bash. Without it, run the Python commands the script runs: `python -m src.data.download`, `python -m src.data.build`, `python -m src.model`, `python -m src.gradient_boosting`, `python -m src.study360.temporal` and `python -m src.evaluate --test`. The download skips files it already has, so it can be restarted if it stops.
 
 Each model script trains one model per feature set on train and calibrates it on valid. It saves the model with its calibrators to `models/` and its predictions to `predictions/`. `python -m src.evaluate` without `--test` scores valid only. Use it to compare models while you work, and keep test for the end.
 
 ## Using a trained model
 
-The trained models are attached to the [latest release](https://github.com/NoahKasdorf/open-xg/releases), so you don't have to train them yourself. Unzip the file in the repo root, which creates `models/`. The models need scikit-learn 1.8. Each file holds the model and its two calibrators. To get calibrated xG values for shots:
+The trained models are attached to the [latest release](https://github.com/NoahKasdorf/open-xg/releases/latest), so you don't have to train them yourself. Unzip the file in the repo root, which creates `models/`. The models need scikit-learn 1.8. Each file holds the model and its two calibrators. To get calibrated xG values for shots:
 
 ```python
 import joblib
@@ -101,6 +107,7 @@ The Platt calibrator takes the log-odds of the raw prediction, not the probabili
 ## Repository layout
 
 ```
+run.sh                 runs the whole project, or one step of it
 src/data/              download StatsBomb's files and build data/shots.parquet
 src/dataset.py         load_dataset and save_predictions, shared by every model
 src/model.py           logistic regression
