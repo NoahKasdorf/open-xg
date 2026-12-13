@@ -11,7 +11,7 @@ python -m src.data.download     # StatsBomb JSON into data/raw/ (~15 GB)
 python -m src.data.build        # builds data/shots.parquet
 ```
 
-In Git Bash, `./run.sh all` does both, or `./run.sh download` and `./run.sh data` run them one at a time. The build takes a few minutes.
+In Git Bash, `./run.sh download` and `./run.sh data` run them one at a time, and `./run.sh all` runs the whole project: the data, every model, and the evaluation. The build takes a few minutes.
 
 That gives you `data/shots.parquet`, which is all you need for modelling and evaluation. The 360 study also uses `360_frames.parquet` and `360_players.parquet`, which the build writes to `data/interim/`.
 

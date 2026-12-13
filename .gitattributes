@@ -1,0 +1,2 @@
+# shell scripts keep LF line endings on every checkout, or sh fails on Windows
+*.sh text eol=lf
